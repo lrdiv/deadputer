@@ -1,0 +1,122 @@
+"""archive.org client for the Grateful Dead collection."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+import requests
+
+BASE = "https://archive.org"
+COLLECTION = "GratefulDead"
+USER_AGENT = "deadputer/0.1 (unofficial Grateful Dead player for CardputerZero; +https://github.com/lrdiv/Deadputer)"
+FIELDS = ["identifier", "date", "venue", "coverage", "avg_rating",
+          "num_reviews", "source", "title"]
+TIMEOUT = 20
+
+
+@dataclass
+class Recording:
+    identifier: str
+    date: str  # YYYY-MM-DD
+    venue: str = ""
+    location: str = ""
+    avg_rating: float = 0.0
+    num_reviews: int = 0
+    source: str = ""
+
+
+@dataclass
+class Track:
+    number: int
+    title: str
+    length: float  # seconds
+    url: str
+
+
+# Items with a completely unknown date are filed as e.g. "gd1977-00-00..." and
+# archive.org normalizes their `date` to January 1st. They can't be placed in
+# any month, so listing them would invent a phantom January show. (Items with
+# only the day unknown, e.g. "gd1970-07-00...", are kept; see group_shows.)
+_PLACEHOLDER_DATE = re.compile(r"\d{2,4}-00-00(?!\d)")
+
+
+def _first(v: Any) -> Any:
+    """archive.org sometimes returns lists for multi-valued fields."""
+    if isinstance(v, list):
+        return v[0] if v else None
+    return v
+
+
+def _num(v: Any, cast=float, default=0):
+    try:
+        return cast(_first(v))
+    except (TypeError, ValueError):
+        return default
+
+
+def parse_search(payload: Dict[str, Any]) -> List[Recording]:
+    out: List[Recording] = []
+    for d in payload.get("response", {}).get("docs", []):
+        ident = _first(d.get("identifier"))
+        date = str(_first(d.get("date")) or "")[:10]
+        if not ident or not re.match(r"\d{4}-\d{2}-\d{2}$", date):
+            continue
+        if _PLACEHOLDER_DATE.search(ident):
+            continue
+        out.append(Recording(
+            identifier=ident,
+            date=date,
+            venue=str(_first(d.get("venue")) or ""),
+            location=str(_first(d.get("coverage")) or ""),
+            avg_rating=_num(d.get("avg_rating"), float, 0.0),
+            num_reviews=_num(d.get("num_reviews"), int, 0),
+            source=str(_first(d.get("source")) or ""),
+        ))
+    return out
+
+
+def _parse_length(v: Any) -> float:
+    s = str(_first(v) or "")
+    if ":" in s:
+        secs = 0.0
+        for part in s.split(":"):
+            secs = secs * 60 + _num(part, float, 0.0)
+        return secs
+    return _num(s, float, 0.0)
+
+
+def parse_tracks(payload: Dict[str, Any], identifier: str) -> List[Track]:
+    tracks: List[Track] = []
+    for i, f in enumerate(f for f in payload.get("files", [])
+                          if f.get("format") == "VBR MP3"):
+        name = f["name"]
+        tracks.append(Track(
+            number=_num(f.get("track"), int, i + 1),
+            title=str(_first(f.get("title")) or name),
+            length=_parse_length(f.get("length")),
+            url=f"{BASE}/download/{identifier}/{requests.utils.quote(name)}",
+        ))
+    tracks.sort(key=lambda t: t.number)
+    return tracks
+
+
+class ArchiveClient:
+    def __init__(self, session: Optional[requests.Session] = None):
+        self.session = session or requests.Session()
+        self.session.headers.setdefault("User-Agent", USER_AGENT)
+
+    def _get_json(self, url: str, params: Optional[dict] = None) -> Dict[str, Any]:
+        r = self.session.get(url, params=params, timeout=TIMEOUT)
+        r.raise_for_status()
+        return r.json()
+
+    def search_year(self, year: int) -> List[Recording]:
+        params = [("q", f"collection:{COLLECTION} AND year:{year}"),
+                  ("sort[]", "date asc"), ("rows", 2000), ("output", "json")]
+        params += [("fl[]", f) for f in FIELDS]
+        return parse_search(self._get_json(f"{BASE}/advancedsearch.php", params))
+
+    def tracks(self, identifier: str) -> List[Track]:
+        payload = self._get_json(f"{BASE}/metadata/{identifier}")
+        return parse_tracks(payload, identifier)

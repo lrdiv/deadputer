@@ -1,0 +1,82 @@
+"""The packaging contract: what ends up on the device, and that it stays in sync."""
+import os
+import re
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+PKG = ROOT / "packaging"
+PREFIX = "/usr/share/APPLaunch"
+
+
+def meta():
+    out = {}
+    for line in (PKG / "meta.env").read_text().splitlines():
+        m = re.match(r'^([A-Z_]+)=(?:"(.*)"|(.*))$', line)
+        if m:
+            out[m.group(1)] = m.group(2) if m.group(2) is not None else m.group(3)
+    return out
+
+
+def test_version_matches_pyproject():
+    pyproject = (ROOT / "pyproject.toml").read_text()
+    version = re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1)
+    assert meta()["PKG_VERSION"] == version
+
+
+def test_meta_points_at_what_stage_installs():
+    m = meta()
+    assert m["APP_EXEC"] == f"{PREFIX}/bin/{m['PKG_NAME']}"
+    assert m["APP_ICON"] == f"share/images/{m['PKG_NAME']}.png"
+    assert re.fullmatch(r"[a-z][a-z0-9.+-]+", m["PKG_NAME"])  # valid Debian name
+    for dep in ("python3-pygame", "python3-requests", "mpv"):
+        assert dep in m["PKG_DEPENDS"]
+
+
+def test_icon_is_a_48px_png():
+    data = (PKG / "icon.png").read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", data[16:24]) == (48, 48)
+
+
+@pytest.mark.parametrize("script", ["launcher.sh", "postinst", "prerm"])
+def test_shell_scripts_are_valid_posix_sh(script):
+    assert (PKG / script).read_text().startswith("#!/bin/sh")
+    subprocess.run(["sh", "-n", str(PKG / script)], check=True)
+
+
+@pytest.mark.parametrize("script", ["stage.sh", "launcher.sh", "postinst", "prerm"])
+def test_scripts_are_executable(script):
+    assert os.access(PKG / script, os.X_OK)
+
+
+def test_stage_installs_only_runtime_files():
+    with tempfile.TemporaryDirectory() as stage:
+        env = dict(os.environ, STAGE=stage, INSTALL_PREFIX=PREFIX,
+                   APP_INSTALL_DIR=f"{PREFIX}/apps/deadputer", PKG_NAME="deadputer")
+        subprocess.run([str(PKG / "stage.sh")], cwd=ROOT, env=env, check=True)
+        files = {str(p.relative_to(stage)) for p in Path(stage).rglob("*") if p.is_file()}
+
+    app = "usr/share/APPLaunch/apps/deadputer"
+    expected = {f"{app}/{p.relative_to(ROOT)}" for p in (ROOT / "deadputer").rglob("*.py")
+                if "__pycache__" not in p.parts}
+    expected.add("usr/share/APPLaunch/bin/deadputer")
+    assert files == expected
+    assert f"{app}/deadputer/ui/app.py" in files and f"{app}/deadputer/__main__.py" in files
+    assert not any("tests" in f or "smoke" in f or "fixtures" in f for f in files)
+
+
+def test_launcher_is_installed_executable():
+    with tempfile.TemporaryDirectory() as stage:
+        env = dict(os.environ, STAGE=stage, INSTALL_PREFIX=PREFIX,
+                   APP_INSTALL_DIR=f"{PREFIX}/apps/deadputer", PKG_NAME="deadputer")
+        subprocess.run([str(PKG / "stage.sh")], cwd=ROOT, env=env, check=True)
+        launcher = Path(stage) / "usr/share/APPLaunch/bin/deadputer"
+        assert os.access(launcher, os.X_OK)
+        assert oct(launcher.stat().st_mode & 0o777) == "0o755"
+        py = Path(stage) / "usr/share/APPLaunch/apps/deadputer/deadputer/ui/app.py"
+        assert oct(py.stat().st_mode & 0o777) == "0o644"

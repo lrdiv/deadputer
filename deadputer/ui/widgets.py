@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+from typing import List, Optional, Tuple
+
+import math
+import time
+
+import pygame
+
+from . import theme as T
+
+Item = Tuple[str, str]  # (left text, right tag)
+
+
+class ListView:
+    def __init__(self, items: Optional[List[Item]] = None):
+        self.items: List[Item] = items or []
+        self.sel = 0
+        self.top = 0
+
+    @property
+    def rows(self) -> int:
+        return (T.SIZE[1] - T.HEADER_H - T.FOOTER_H) // T.ROW_H
+
+    def set_items(self, items: List[Item], sel: int = 0) -> None:
+        self.items = items
+        self.move(sel - self.sel)
+
+    def move(self, delta: int) -> None:
+        if not self.items:
+            return
+        self.sel = max(0, min(len(self.items) - 1, self.sel + delta))
+        if self.sel < self.top:
+            self.top = self.sel
+        elif self.sel >= self.top + self.rows:
+            self.top = self.sel - self.rows + 1
+
+    def handle(self, action: str) -> None:
+        self.move({"up": -1, "down": 1, "pageup": -self.rows,
+                   "pagedown": self.rows}.get(action, 0))
+
+    def draw(self, surf, fonts: T.Fonts) -> None:
+        w = T.SIZE[0]
+        for r in range(self.rows):
+            i = self.top + r
+            if i >= len(self.items):
+                break
+            y = T.HEADER_H + r * T.ROW_H
+            left, tag = self.items[i]
+            if i == self.sel:
+                pygame.draw.rect(surf, T.SEL_BG, (0, y, w, T.ROW_H))
+            tag_w = fonts.small.size(tag)[0] + 6 if tag else 0
+            color = T.ACCENT if i == self.sel else T.FG
+            text = T.ellipsize(fonts.body, left, w - 8 - tag_w)
+            surf.blit(fonts.body.render(text, True, color), (4, y + 3))
+            if tag:
+                t = fonts.small.render(tag, True, T.DIM)
+                surf.blit(t, (w - t.get_width() - 4, y + 5))
+        if len(self.items) > self.rows:  # scroll bar
+            h = T.ROW_H * self.rows
+            bar_h = max(6, h * self.rows // len(self.items))
+            y = T.HEADER_H + (h - bar_h) * self.top // (len(self.items) - self.rows)
+            pygame.draw.rect(surf, T.DIM, (w - 2, y, 2, bar_h))
+
+
+def draw_chrome(surf, fonts: T.Fonts, title: str, hint: str) -> None:
+    w = T.SIZE[0]
+    pygame.draw.rect(surf, T.BAR_BG, (0, 0, w, T.HEADER_H))
+    surf.blit(fonts.body.render(T.ellipsize(fonts.body, title, w - 8), True, T.ACCENT), (4, 2))
+    pygame.draw.rect(surf, T.BAR_BG, (0, T.SIZE[1] - T.FOOTER_H, w, T.FOOTER_H))
+    surf.blit(fonts.small.render(T.ellipsize(fonts.small, hint, w - 8), True, T.DIM),
+              (4, T.SIZE[1] - T.FOOTER_H + 2))
+
+
+def draw_spinner(surf, cx: int, cy: int, r: int = 8, color=T.ACCENT) -> None:
+    """Ring of dots with a bright head that sweeps round (about 1 turn/s)."""
+    n = 8
+    head = int(time.monotonic() * n) % n
+    for i in range(n):
+        a = 2 * math.pi * i / n - math.pi / 2
+        fade = 1.0 - ((head - i) % n) / n * 0.85  # head brightest, tail dim
+        c = tuple(int(b + (v - b) * fade) for v, b in zip(color, T.BAR_BG))
+        pygame.draw.circle(surf, c, (int(cx + r * math.cos(a)), int(cy + r * math.sin(a))), 2)
+
+
+def draw_message(surf, fonts: T.Fonts, text: str, color=T.DIM) -> None:
+    y = T.HEADER_H + 30
+    for line in _wrap(fonts.body, text, T.SIZE[0] - 16)[:4]:
+        t = fonts.body.render(line, True, color)
+        surf.blit(t, ((T.SIZE[0] - t.get_width()) // 2, y))
+        y += T.ROW_H
+
+
+def _wrap(font, text: str, width: int) -> List[str]:
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if font.size(trial)[0] <= width:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = word
+    return lines + ([cur] if cur else [])

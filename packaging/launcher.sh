@@ -1,0 +1,64 @@
+#!/bin/sh
+# Deadputer launcher, installed as /usr/share/APPLaunch/bin/deadputer.
+#
+# APPLaunch fork+execs this as the desktop user with no TTY and does not
+# capture output, so everything goes to a log file. It picks an SDL video
+# driver the same way the official SDL2 example does: the CM0 runs a Wayland
+# compositor that owns the display, and KMSDRM can't take it over while
+# Wayland is up.
+APP_DIR="${DEADPUTER_APP_DIR:-/usr/share/APPLaunch/apps/deadputer}"
+LOG=/tmp/deadputer.log
+: >"$LOG" 2>/dev/null || LOG=/dev/null
+
+# XDG_RUNTIME_DIR: needed to find the Wayland socket (and the audio server).
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    _uid=$(id -u 2>/dev/null || echo 1000)
+    if [ -d "/run/user/$_uid" ]; then
+        XDG_RUNTIME_DIR="/run/user/$_uid"
+    elif [ -d /run/user/1000 ]; then
+        XDG_RUNTIME_DIR=/run/user/1000
+    fi
+    [ -n "${XDG_RUNTIME_DIR:-}" ] && export XDG_RUNTIME_DIR
+fi
+
+# WAYLAND_DISPLAY: keep it if its socket exists, else look for wayland-0/1.
+_wl_ok=0
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && \
+   [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+    _wl_ok=1
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    for _c in wayland-0 wayland-1; do
+        if [ -S "$XDG_RUNTIME_DIR/$_c" ]; then
+            WAYLAND_DISPLAY=$_c
+            export WAYLAND_DISPLAY
+            _wl_ok=1
+            break
+        fi
+    done
+fi
+
+# SDL_VIDEODRIVER: honour one set by the caller. Otherwise, on the real device
+# use kmsdrm: labwc there is a 1920x1080 desktop, not the 320x170 panel, and
+# its wayland-0 socket can be stale. Elsewhere wayland > kmsdrm > offscreen.
+if [ -z "${SDL_VIDEODRIVER:-}" ]; then
+    if [ -e /dev/dri/cardputer-zero-internal ]; then
+        SDL_VIDEODRIVER=kmsdrm
+    elif [ "$_wl_ok" = 1 ]; then
+        SDL_VIDEODRIVER=wayland
+    elif [ -e /dev/dri/card0 ]; then
+        SDL_VIDEODRIVER=kmsdrm
+    else
+        SDL_VIDEODRIVER=offscreen
+    fi
+    export SDL_VIDEODRIVER
+fi
+
+{
+    echo "--- deadputer launch $(date -Iseconds 2>/dev/null) ---"
+    echo "user=$(id -un) uid=$(id -u) driver=$SDL_VIDEODRIVER" \
+         "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}"
+} >>"$LOG" 2>&1
+
+PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+exec python3 -m deadputer --fullscreen "$@" >>"$LOG" 2>&1

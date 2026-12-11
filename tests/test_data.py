@@ -1,0 +1,60 @@
+import json
+from pathlib import Path
+
+from deadputer.archive import parse_search, parse_tracks
+from deadputer.sources import classify, group_shows
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def _recs():
+    return parse_search(json.loads((FIX / "search_1977.json").read_text()))
+
+
+def test_parse_search_handles_missing_fields():
+    recs = _recs()
+    assert len(recs) > 300
+    assert all(len(r.date) == 10 for r in recs)
+    assert any(r.avg_rating == 0.0 for r in recs)
+
+
+def test_cornell_picks_a_good_source():
+    shows = {s.date: s for s in group_shows(_recs())}
+    cornell = shows["1977-05-08"]
+    assert classify(cornell.best) in ("sbd", "matrix")
+    assert cornell.best.num_reviews >= 3
+    assert cornell.alternates
+
+
+def test_shows_sorted_by_date():
+    dates = [s.date for s in group_shows(_recs())]
+    assert dates == sorted(dates) and len(dates) == len(set(dates))
+
+
+def test_parse_tracks():
+    payload = json.loads((FIX / "meta_cornell.json").read_text())
+    tracks = parse_tracks(payload, "gd77-05-08.sbd.hicks.4982.sbeok.shnf")
+    assert len(tracks) == 20
+    assert tracks[0].title == "Minglewood Blues"
+    assert abs(tracks[0].length - 381) < 1
+    assert tracks[0].url.endswith("gd77-05-08eaton-d1t01.mp3")
+    assert [t.number for t in tracks] == sorted(t.number for t in tracks)
+
+
+def test_placeholder_dated_items_are_not_shows():
+    recs = _recs()
+    assert not any("-00-00" in r.identifier for r in recs)
+    # the "gd1977-00-00" tuning tape used to create a phantom January show
+    assert not any(r.date.startswith("1977-01") for r in recs)
+    assert not any(s.date.startswith("1977-01") for s in group_shows(recs))
+
+
+def test_placeholder_filter_keeps_real_dates():
+    from deadputer.archive import _PLACEHOLDER_DATE as P
+    assert P.search("gd1977-00-00.125546.tuning.murphy.flac")
+    assert P.search("gd77-00-00.sbd.something")
+    # month known, day unknown: a real recording, so it must be kept
+    assert not P.search("gd1970-07-00.aud.miller.106571.flac16")
+    assert not P.search("gd1977-05-08.sbd.cantor.sacks.266.shnf")
+    assert not P.search("gd77-05-08.sbd.hicks.4982.sbeok.shnf")
+    assert not P.search("gd1995-07-09.sbd.miller.100.flac16")
