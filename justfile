@@ -6,6 +6,10 @@ default:
 test *args:
     uv run --extra dev pytest {{args}}
 
+# Run locally
+run:
+    .venv/bin/python -m deadputer
+
 # Build dist/deadputer_<ver>_arm64.deb
 build:
     scripts/build-deb.sh
