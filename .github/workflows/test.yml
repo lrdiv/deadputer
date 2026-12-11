@@ -7,6 +7,15 @@ jobs:
       SDL_VIDEODRIVER: dummy
       SDL_AUDIODRIVER: dummy
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout always inits a SHA-1 repo, which can't fetch SHA-256 commit ids.
+      - name: Checkout (sha256)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          AUTH=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
       - uses: astral-sh/setup-uv@v5
       - run: uv run --extra dev pytest -q
