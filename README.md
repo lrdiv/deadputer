@@ -9,6 +9,13 @@ Browse by year, then month, then show, then track. Audio is streamed by
 CardputerZero's 320×170 screen. It also runs in a desktop window on macOS and
 Linux.
 
+<p>
+  <img src="screenshot/01_select-year.png" alt="Select a year" width="240">&nbsp;&nbsp;
+  <img src="screenshot/02_select-show.png" alt="Select a show" width="240">&nbsp;&nbsp;
+  <img src="screenshot/03_select-track.png" alt="Select a track" width="240">&nbsp;&nbsp;
+  <img src="screenshot/04_now-playing.png" alt="Now playing" width="240">
+</p>
+
 ## Install on the CardputerZero
 
 Apps on the CardputerZero are arm64 Debian packages. Installing one adds an
