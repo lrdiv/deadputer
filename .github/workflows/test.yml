@@ -18,4 +18,6 @@ jobs:
           git -c "http.extraheader=AUTHORIZATION: basic $AUTH" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
       - uses: astral-sh/setup-uv@v5
-      - run: uv run --extra dev pytest -q
+      # pygame 2.6.1 ships wheels only through Python 3.13; newer interpreters
+      # fall back to an sdist build that needs SDL dev headers.
+      - run: uv run --python 3.12 --extra dev pytest -q
