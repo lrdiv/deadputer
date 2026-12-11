@@ -58,3 +58,33 @@ def test_placeholder_filter_keeps_real_dates():
     assert not P.search("gd1977-05-08.sbd.cantor.sacks.266.shnf")
     assert not P.search("gd77-05-08.sbd.hicks.4982.sbeok.shnf")
     assert not P.search("gd1995-07-09.sbd.miller.100.flac16")
+
+
+def test_parse_tracks_unescapes_and_dedupes_entity_copies():
+    from deadputer.archive import parse_tracks
+    payload = {"files": [
+        {"name": "a.mp3", "format": "VBR MP3", "track": "1",
+         "title": "Don&#39;t Ease Me In", "length": "180.2"},
+        {"name": "b.mp3", "format": "VBR MP3", "track": "1",
+         "title": "Don't Ease Me In", "length": "180.4"},
+        {"name": "c.mp3", "format": "VBR MP3", "track": "2",
+         "title": "Truckin&amp;Jam", "length": "300"},
+    ]}
+    tracks = parse_tracks(payload, "x")
+    assert [t.title for t in tracks] == ["Don't Ease Me In", "Truckin&Jam"]
+
+
+def test_parse_tracks_collapses_backslash_escaped_vbr_copies():
+    from deadputer.archive import parse_tracks
+    payload = {"files": [
+        {"name": "d1t02.mp3", "format": "VBR MP3", "track": "02",
+         "title": "Franklin's Tower", "length": "13:25"},
+        {"name": "d1t02_vbr.mp3", "format": "VBR MP3", "track": "02",
+         "title": "Franklin\\'s Tower", "length": "13:25"},
+        {"name": "d1t01_vbr.mp3", "format": "VBR MP3", "track": "01",
+         "title": "Help on the Way \\>", "length": "12:50"},
+        {"name": "d1t01.mp3", "format": "VBR MP3", "track": "01",
+         "title": "Help on the Way >", "length": "12:50"},
+    ]}
+    tracks = parse_tracks(payload, "x")
+    assert [t.title for t in tracks] == ["Help on the Way >", "Franklin's Tower"]

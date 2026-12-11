@@ -1,6 +1,7 @@
 """archive.org client for the Grateful Dead collection."""
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -87,17 +88,30 @@ def _parse_length(v: Any) -> float:
 
 
 def parse_tracks(payload: Dict[str, Any], identifier: str) -> List[Track]:
-    tracks: List[Track] = []
+    """Build the track list from an item's MP3 derivatives.
+
+    Some items carry two copies of each song (``d1t02.mp3`` and
+    ``d1t02_vbr.mp3``), one whose title is escaped (``Franklin\\'s``, ``\\>`` or
+    ``&#39;``) and one clean. Titles are unescaped, and copies with the same
+    track number and title are collapsed into one.
+    """
+    by_key: Dict[Any, Track] = {}
     for i, f in enumerate(f for f in payload.get("files", [])
                           if f.get("format") == "VBR MP3"):
         name = f["name"]
-        tracks.append(Track(
+        title = html.unescape(str(_first(f.get("title")) or name))
+        title = re.sub(r"\\(.)", r"\1", title).strip()
+        length = _parse_length(f.get("length"))
+        key = (_num(f.get("track"), int, i + 1), title.casefold())
+        if key in by_key:
+            continue
+        by_key[key] = Track(
             number=_num(f.get("track"), int, i + 1),
-            title=str(_first(f.get("title")) or name),
-            length=_parse_length(f.get("length")),
+            title=title,
+            length=length,
             url=f"{BASE}/download/{identifier}/{requests.utils.quote(name)}",
-        ))
-    tracks.sort(key=lambda t: t.number)
+        )
+    tracks = sorted(by_key.values(), key=lambda t: t.number)
     return tracks
 
 

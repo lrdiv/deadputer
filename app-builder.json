@@ -1,0 +1,29 @@
+{
+  "app_name": "Deadputer",
+  "package_name": "deadputer",
+  "version": "0.1.0",
+  "description": "Grateful Dead archive.org browser and player",
+  "store": {
+    "summary": "Browse and play Grateful Dead shows from the Internet Archive.",
+    "description": "Deadputer is a pygame browser and player for the Grateful Dead collection on archive.org. Browse by year and show, and it picks the best recording automatically (soundboard over matrix over audience).",
+    "categories": ["Music", "Media"],
+    "screenshots": [],
+    "icon": "packaging/icon.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/lrdiv/deadputer",
+    "author": {
+      "github": "lrdiv",
+      "display_name": "Lawrence Ryerson Davis IV"
+    },
+    "share_code": "TODO",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": false,
+      "background_service": false,
+      "external_display": false
+    }
+  }
+}

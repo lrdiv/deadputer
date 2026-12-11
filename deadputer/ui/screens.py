@@ -151,7 +151,7 @@ class ShowsScreen(ListScreen):
 
 
 class TracksScreen(ListScreen):
-    hint = "Enter play  S source  Bksp back"
+    hint = "Enter play  R source  Bksp back"
 
     def __init__(self, show: Show, app):
         super().__init__()
@@ -192,7 +192,7 @@ class TracksScreen(ListScreen):
 
 class NowPlayingScreen(Screen):
     title = "Now Playing"
-    hint = "Space pause  </> seek  N/P track  +/- vol"
+    hint = "Space pause  </> seek  W/E track  +/- vol"
 
     def handle(self, action, app):
         p = app.player
