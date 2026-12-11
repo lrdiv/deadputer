@@ -25,8 +25,8 @@ Build the package on your computer (needs `dpkg-deb`, or Docker/OrbStack on a
 Mac), copy it to the device and install it:
 
 ```sh
-git clone https://github.com/lrdiv/Deadputer.git
-cd Deadputer
+git clone https://github.com/lrdiv/deadputer.git
+cd deadputer
 scripts/build-deb.sh            # -> dist/deadputer_0.1.0-1_arm64.deb
 scp dist/deadputer_*_arm64.deb pi@<device-ip>:/tmp/
 ssh pi@<device-ip> "sudo apt install -y /tmp/deadputer_*_arm64.deb"
