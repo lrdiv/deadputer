@@ -142,3 +142,11 @@ def test_prev_restarts_when_late_in_track():
 
 def test_prev_goes_back_early_in_a_later_track():
     assert _prev_commands("5|1.0|300|no|no|100") == [["playlist-prev"]]
+
+
+def test_mpv_is_tied_to_parent_where_setpriv_exists(monkeypatch):
+    from deadputer import player as mod
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    assert mod._die_with_parent() == ["/usr/bin/setpriv", "--pdeathsig", "KILL", "--"]
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    assert mod._die_with_parent() == []

@@ -7,8 +7,12 @@
 # compositor that owns the display, and KMSDRM can't take it over while
 # Wayland is up.
 APP_DIR="${DEADPUTER_APP_DIR:-/usr/share/APPLaunch/apps/deadputer}"
-LOG=/tmp/deadputer.log
-: >"$LOG" 2>/dev/null || LOG=/dev/null
+DRI_DIR="${DEADPUTER_DRI_DIR:-/dev/dri}"
+
+# One log per user, so a file left by another user can't get in the way. The
+# write test runs in a subshell: a failed redirect on `:` exits dash outright.
+LOG="${DEADPUTER_LOG:-/tmp/deadputer-$(id -u 2>/dev/null || echo unknown).log}"
+( : >"$LOG" ) 2>/dev/null || LOG=/dev/null
 
 # XDG_RUNTIME_DIR: needed to find the Wayland socket (and the audio server).
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
@@ -39,16 +43,23 @@ fi
 
 # SDL_VIDEODRIVER: honour one set by the caller. Otherwise, on the real device
 # use kmsdrm: labwc there is a 1920x1080 desktop, not the 320x170 panel, and
-# its wayland-0 socket can be stale. Elsewhere wayland > kmsdrm > offscreen.
+# its wayland-0 socket can be stale. Elsewhere wayland > kmsdrm. With no
+# display at all, fail: running offscreen would look like a hung launcher.
 if [ -z "${SDL_VIDEODRIVER:-}" ]; then
-    if [ -e /dev/dri/cardputer-zero-internal ]; then
+    _card=0
+    for _c in "$DRI_DIR"/card[0-9]*; do
+        [ -e "$_c" ] && _card=1
+    done
+    if [ -e "$DRI_DIR/cardputer-zero-internal" ]; then
         SDL_VIDEODRIVER=kmsdrm
     elif [ "$_wl_ok" = 1 ]; then
         SDL_VIDEODRIVER=wayland
-    elif [ -e /dev/dri/card0 ]; then
+    elif [ "$_card" = 1 ]; then
         SDL_VIDEODRIVER=kmsdrm
     else
-        SDL_VIDEODRIVER=offscreen
+        echo "deadputer: no display found (no $DRI_DIR/card* or Wayland socket)" |
+            tee -a "$LOG" >&2
+        exit 1
     fi
     export SDL_VIDEODRIVER
 fi

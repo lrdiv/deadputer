@@ -87,6 +87,10 @@ def _parse_length(v: Any) -> float:
     return _num(s, float, 0.0)
 
 
+# Disc (or set) and track number in names like "gd77-05-08eaton-d1t01.mp3".
+_DISC_TRACK = re.compile(r"[ds](\d+)t(\d+)", re.I)
+
+
 def parse_tracks(payload: Dict[str, Any], identifier: str) -> List[Track]:
     """Build the track list from an item's MP3 derivatives.
 
@@ -95,23 +99,30 @@ def parse_tracks(payload: Dict[str, Any], identifier: str) -> List[Track]:
     ``&#39;``) and one clean. Titles are unescaped, and copies with the same
     track number and title are collapsed into one.
     """
+    files = [f for f in payload.get("files", []) if f.get("format") == "VBR MP3"]
+    marks = [_DISC_TRACK.search(f["name"]) for f in files]
+    # Only order by disc if every file says which one it is on.
+    by_disc = all(marks)
     by_key: Dict[Any, Track] = {}
-    for i, f in enumerate(f for f in payload.get("files", [])
-                          if f.get("format") == "VBR MP3"):
+    for i, (f, mark) in enumerate(zip(files, marks)):
         name = f["name"]
         title = html.unescape(str(_first(f.get("title")) or name))
         title = re.sub(r"\\(.)", r"\1", title).strip()
-        length = _parse_length(f.get("length"))
-        key = (_num(f.get("track"), int, i + 1), title.casefold())
+        disc = int(mark.group(1)) if by_disc else 0
+        number = _num(f.get("track"), int, int(mark.group(2)) if mark else i + 1)
+        key = (disc, number, title.casefold())
         if key in by_key:
             continue
         by_key[key] = Track(
-            number=_num(f.get("track"), int, i + 1),
+            number=number,
             title=title,
-            length=length,
+            length=_parse_length(f.get("length")),
             url=f"{BASE}/download/{identifier}/{requests.utils.quote(name)}",
         )
-    tracks = sorted(by_key.values(), key=lambda t: t.number)
+    tracks = [by_key[k] for k in sorted(by_key, key=lambda k: k[:2])]
+    if len({t.number for t in tracks}) < len({k[:2] for k in by_key}):
+        for n, track in enumerate(tracks, 1):  # numbering restarted on each disc
+            track.number = n
     return tracks
 
 
@@ -129,7 +140,10 @@ class ArchiveClient:
         params = [("q", f"collection:{COLLECTION} AND year:{year}"),
                   ("sort[]", "date asc"), ("rows", 2000), ("output", "json")]
         params += [("fl[]", f) for f in FIELDS]
-        return parse_search(self._get_json(f"{BASE}/advancedsearch.php", params))
+        payload = self._get_json(f"{BASE}/advancedsearch.php", params)
+        if "response" not in payload:  # an error reply, not an empty year
+            raise ValueError("archive.org search failed")
+        return parse_search(payload)
 
     def tracks(self, identifier: str) -> List[Track]:
         payload = self._get_json(f"{BASE}/metadata/{identifier}")

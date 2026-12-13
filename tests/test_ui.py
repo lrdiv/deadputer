@@ -205,3 +205,17 @@ def test_spinner_while_mpv_starting(app):
     app.draw(surf)
     assert pygame.image.tostring(surf, "RGB") != a
     app.player.starting = False
+
+
+@pytest.mark.parametrize("name", ["SIGHUP", "SIGINT", "SIGTERM"])
+def test_signals_leave_the_main_loop_and_shut_down(app, monkeypatch, name):
+    import signal
+    sig = getattr(signal, name)
+    old = {s: signal.getsignal(s) for s in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)}
+    monkeypatch.setattr(app, "update", lambda: os.kill(os.getpid(), sig))
+    try:
+        app.run(scale=1)
+    finally:
+        for s, handler in old.items():
+            signal.signal(s, handler)
+    assert not app.running and ("close",) in app.player.calls

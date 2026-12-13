@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import signal
 from typing import List, Optional
 
 import pygame
@@ -89,6 +90,9 @@ class App:
             pass
         pygame.quit()
 
+    def _on_signal(self, signum, frame) -> None:
+        self.running = False  # leave the loop so shutdown() stops mpv
+
     # -- main loop ---------------------------------------------------------
     def run(self, scale: int = 4, fullscreen: bool = False) -> None:
         flags = pygame.FULLSCREEN if fullscreen else 0
@@ -97,6 +101,8 @@ class App:
         pygame.display.set_caption("Deadputer")
         canvas = pygame.Surface(T.SIZE)
         clock = pygame.time.Clock()
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, self._on_signal)
         try:
             while self.running:
                 for event in pygame.event.get():

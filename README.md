@@ -43,7 +43,8 @@ sudo reboot
 
 To remove it: `sudo apt remove deadputer`.
 
-If the app opens and closes at once, check `/tmp/deadputer.log` on the device.
+If the app opens and closes at once, check `/tmp/deadputer-<uid>.log` on the
+device (`ls /tmp/deadputer-*.log`).
 
 ## Run on a desktop
 

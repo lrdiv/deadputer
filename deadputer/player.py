@@ -29,6 +29,14 @@ _STATUS_PROPS = [("playlist-pos", "0"), ("time-pos", "0"), ("duration", "0"),
 _STATUS_FMT = "|".join(f"${{={name}:{default}}}" for name, default in _STATUS_PROPS)
 
 
+def _die_with_parent() -> List[str]:
+    """Command prefix that makes the kernel kill mpv if this process dies
+    without cleaning up (SIGKILL, crash). Linux only; setpriv is in util-linux.
+    """
+    setpriv = shutil.which("setpriv")
+    return [setpriv, "--pdeathsig", "KILL", "--"] if setpriv else []
+
+
 class Player:
     def __init__(self, mpv_path: Optional[str] = None):
         self.mpv = mpv_path or shutil.which("mpv")
@@ -53,7 +61,7 @@ class Player:
             path = os.path.join(self._sockdir, "mpv.sock")
         self._log = open(os.path.join(self._sockdir, "mpv.log"), "wb")
         self._proc = subprocess.Popen(
-            [self.mpv, "--no-video", "--no-terminal", "--idle=no",
+            [*_die_with_parent(), self.mpv, "--no-video", "--no-terminal", "--idle=no",
              "--really-quiet", f"--input-ipc-server={path}",
              f"--playlist-start={start}", *[t.url for t in tracks]],
             stdout=subprocess.DEVNULL, stderr=self._log)
@@ -102,6 +110,12 @@ class Player:
             self._log.close()
             self._log = None
         self._buf = b""
+
+    def kill(self) -> None:
+        """Kill mpv at once. Safe to call while another thread is in play()."""
+        proc = self._proc
+        if proc:
+            proc.kill()
 
     @property
     def running(self) -> bool:

@@ -10,6 +10,7 @@ from __future__ import annotations
 import queue
 import threading
 import time
+import traceback
 from typing import Callable, List, Optional
 
 from .archive import Track
@@ -76,7 +77,7 @@ class AsyncPlayer:
             try:
                 self._p.play(self._tracks, start=start)
                 self._last_ok = time.monotonic()
-            except PlayerError:
+            except Exception:
                 self._p.stop()  # don't leave a half-started mpv behind
                 raise
             finally:
@@ -107,9 +108,19 @@ class AsyncPlayer:
 
     def close(self, timeout: float = 6.0) -> None:
         """Stop mpv and the worker. Blocks (once, at shutdown)."""
+        while True:  # a queued play() must not start mpv while we're leaving
+            try:
+                self._q.get_nowait()
+            except queue.Empty:
+                break
         self._q.put(self._p.stop)
         self._q.put(None)
         self._thread.join(timeout)
+        if self._thread.is_alive():  # stuck, e.g. still waiting for mpv to start
+            kill = getattr(self._p, "kill", None)
+            if kill:
+                kill()
+                self._thread.join(1.0)
 
     # -- worker -------------------------------------------------------------
     def _loop(self) -> None:
@@ -138,6 +149,9 @@ class AsyncPlayer:
             self._drain()  # queued input is stale by now; don't wait on each
         except PlayerError as e:
             self.error = str(e)
+        except Exception as e:  # the worker must survive, or all controls die
+            traceback.print_exc()
+            self.error = str(e) or e.__class__.__name__
 
     def _drain(self) -> None:
         keep_close = False
@@ -159,6 +173,9 @@ class AsyncPlayer:
             st = self._p.status()
         except PlayerError:
             return  # a timeout just lets _last_ok age until `stalled` is true
+        except Exception:
+            traceback.print_exc()
+            return
         with self._lock:
             self._status = st
         self._last_ok = time.monotonic()

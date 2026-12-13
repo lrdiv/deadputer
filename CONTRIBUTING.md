@@ -92,7 +92,7 @@ Debian container and checks, as an unprivileged user:
 - `apt install` resolves the dependencies; the `.desktop` file, launcher and
   icon exist and the `Exec=` and `Icon=` paths resolve
 - the app starts and keeps running with a headless SDL driver and logs no errors
-- driver selection: offscreen with no display, Wayland when a socket exists
+- driver selection: an error with no display, Wayland when a socket exists
 - the full test suite passes against Debian's own pygame
 - `apt remove` leaves nothing behind
 
@@ -107,8 +107,8 @@ Debian container and checks, as an unprivileged user:
 
 On the device the launcher script uses KMSDRM, because the Wayland compositor
 there (labwc) is a 1920×1080 desktop rather than the 320×170 panel. Elsewhere
-it prefers Wayland, then KMSDRM, then offscreen. It logs to
-`/tmp/deadputer.log`.
+it prefers Wayland, then KMSDRM, and exits with an error if there is no
+display. It logs to `/tmp/deadputer-<uid>.log`.
 
 The package's maintainer in `packaging/meta.env` is a placeholder; set a real
 one before publishing the package anywhere public.
