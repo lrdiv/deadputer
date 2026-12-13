@@ -1,7 +1,10 @@
 import json
 from pathlib import Path
 
-from deadputer.archive import parse_search, parse_tracks
+import pytest
+
+from deadputer.archive import ArchiveClient, Recording, parse_search, parse_tracks
+from deadputer.cache import JsonCache, load_year
 from deadputer.sources import classify, group_shows
 
 FIX = Path(__file__).parent / "fixtures"
@@ -88,3 +91,58 @@ def test_parse_tracks_collapses_backslash_escaped_vbr_copies():
     ]}
     tracks = parse_tracks(payload, "x")
     assert [t.title for t in tracks] == ["Help on the Way >", "Franklin's Tower"]
+
+
+def _mp3(name, track, title):
+    return {"name": name, "format": "VBR MP3", "track": track, "title": title,
+            "length": "1"}
+
+
+def test_per_disc_numbering_keeps_every_song_in_disc_order():
+    tracks = parse_tracks({"files": [
+        _mp3("x-d1t1.mp3", "1", "Tuning"), _mp3("x-d1t2.mp3", "2", "Bertha"),
+        _mp3("x-d2t1.mp3", "1", "Tuning"), _mp3("x-d2t2.mp3", "2", "Dark Star"),
+    ]}, "x")
+    assert [t.title for t in tracks] == ["Tuning", "Bertha", "Tuning", "Dark Star"]
+    assert [t.number for t in tracks] == [1, 2, 3, 4]
+
+
+def test_untagged_vbr_copies_collapse_by_filename_number():
+    tracks = parse_tracks({"files": [
+        _mp3("d1t01.mp3", None, "Bertha"), _mp3("d1t01_vbr.mp3", None, "Bertha"),
+    ]}, "x")
+    assert [(t.number, t.title) for t in tracks] == [(1, "Bertha")]
+
+
+class _Search:
+    def __init__(self, result):
+        self.result, self.calls = result, 0
+
+    def search_year(self, year):
+        self.calls += 1
+        return self.result
+
+
+def test_empty_year_is_not_cached(tmp_path):
+    client, cache = _Search([]), JsonCache(tmp_path)
+    load_year(client, cache, 1977)
+    load_year(client, cache, 1977)
+    assert client.calls == 2
+
+
+@pytest.mark.parametrize("bad", [[], 7, {"a": 1},
+                                 [{"identifier": "x", "date": "d", "new": 1}]])
+def test_unusable_cache_entry_is_refetched(tmp_path, bad):
+    cache = JsonCache(tmp_path)
+    cache.set("year-1977", bad)
+    good = [Recording("id", "1977-05-08")]
+    assert load_year(_Search(good), cache, 1977) == good
+    assert load_year(_Search([]), cache, 1977) == good  # rewritten
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_search_error_reply_raises():
+    client = ArchiveClient()
+    client._get_json = lambda *a: {"error": "backend unavailable"}
+    with pytest.raises(ValueError):
+        client.search_year(1977)

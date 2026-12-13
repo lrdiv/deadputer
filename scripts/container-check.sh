@@ -5,6 +5,7 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive PYTHONDONTWRITEBYTECODE=1
 APPL=/usr/share/APPLaunch
+LOG=/tmp/deadputer-1000.log   # the launcher logs per uid; pi is 1000
 ok()   { printf '  ok   %s\n' "$*"; }
 fail() { printf '  FAIL %s\n' "$*"; exit 1; }
 
@@ -36,21 +37,25 @@ runuser -u pi -- env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy HOME=/home/pi \
     timeout 6 "$exec_path"
 rc=$?
 set -e
-[ "$rc" = 124 ] && ok "app was still running when the 6s timeout hit (healthy)" || { cat /tmp/deadputer.log; fail "app exited early, rc=$rc"; }
-grep -q "deadputer launch" /tmp/deadputer.log && ok "launcher wrote its log" || fail "no launch line in log"
-grep -qi traceback /tmp/deadputer.log && { cat /tmp/deadputer.log; fail "traceback in log"; } || ok "no traceback in log"
-sed 's/^/       /' /tmp/deadputer.log
+[ "$rc" = 124 ] && ok "app was still running when the 6s timeout hit (healthy)" || { cat "$LOG"; fail "app exited early, rc=$rc"; }
+grep -q "deadputer launch" "$LOG" && ok "launcher wrote its log" || fail "no launch line in log"
+grep -qi traceback "$LOG" && { cat "$LOG"; fail "traceback in log"; } || ok "no traceback in log"
+sed 's/^/       /' "$LOG"
 
 echo "== driver selection =="
-# no Wayland socket, no /dev/dri here => the launcher must fall back to offscreen
-runuser -u pi -- env -u SDL_VIDEODRIVER SDL_AUDIODRIVER=dummy timeout 3 "$exec_path" || true
-grep -q "driver=offscreen" /tmp/deadputer.log && ok "falls back to offscreen with no display" || fail "unexpected driver: $(grep driver= /tmp/deadputer.log)"
+# no Wayland socket, no /dev/dri here => the launcher must refuse to start
+set +e
+runuser -u pi -- env -u SDL_VIDEODRIVER SDL_AUDIODRIVER=dummy timeout 3 "$exec_path" 2>/dev/null
+rc=$?
+set -e
+[ "$rc" = 1 ] && grep -q "no display" "$LOG" && ok "exits with an error when there is no display" || fail "rc=$rc: $(cat "$LOG")"
+command -v setpriv >/dev/null && setpriv --pdeathsig KILL -- true && ok "setpriv can tie mpv to the app" || fail "setpriv --pdeathsig unavailable"
 # a fake Wayland socket must be preferred
 mkdir -p /run/user/1000 && chown pi /run/user/1000
 runuser -u pi -- python3 -c "import socket; s=socket.socket(socket.AF_UNIX); s.bind('/run/user/1000/wayland-0'); import time; time.sleep(4)" &
 sleep 1
 runuser -u pi -- env -u SDL_VIDEODRIVER SDL_AUDIODRIVER=dummy timeout 2 "$exec_path" || true
-grep -q "driver=wayland" /tmp/deadputer.log && ok "prefers wayland when a socket exists" || fail "wayland not selected: $(grep driver= /tmp/deadputer.log)"
+grep -q "driver=wayland" "$LOG" && ok "prefers wayland when a socket exists" || fail "wayland not selected: $(grep driver= "$LOG")"
 wait || true
 
 echo "== test-suite against Debian's pygame =="

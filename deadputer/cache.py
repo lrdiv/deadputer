@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -36,22 +37,39 @@ class JsonCache:
     def set(self, key: str, value: Any) -> None:
         try:
             self.root.mkdir(parents=True, exist_ok=True)
-            self._path(key).write_text(json.dumps(value))
+            # Write then rename, so a power cut can't leave half a file.
+            fd, tmp = tempfile.mkstemp(dir=self.root, suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w") as f:
+                    json.dump(value, f)
+                os.replace(tmp, self._path(key))
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
         except OSError:
             pass  # cache is best-effort
 
 
+def _records(data: Any) -> Optional[List[Recording]]:
+    """Cached data as recordings; None if missing, empty or the wrong shape."""
+    try:
+        return [Recording(**d) for d in data] or None
+    except TypeError:
+        return None
+
+
 def load_year(client: ArchiveClient, cache: JsonCache, year: int) -> List[Recording]:
     key = f"year-{year}"
-    hit = cache.get(key)
+    hit = _records(cache.get(key))
     if hit is not None:
-        return [Recording(**d) for d in hit]
+        return hit
     try:
         recs = client.search_year(year)
     except Exception:
-        stale = cache.get(key, allow_stale=True)  # offline: any data beats none
+        stale = _records(cache.get(key, allow_stale=True))  # offline: any data beats none
         if stale is not None:
-            return [Recording(**d) for d in stale]
+            return stale
         raise
-    cache.set(key, [asdict(r) for r in recs])
+    if recs:
+        cache.set(key, [asdict(r) for r in recs])
     return recs

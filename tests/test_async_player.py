@@ -147,3 +147,36 @@ def test_close_is_prompt_and_stops_mpv(pair):
     ap, sp = pair
     assert timed(ap.close) < 1.0
     assert "stop" in sp.calls and not ap._thread.is_alive()
+
+
+@pytest.mark.parametrize("call", ["play", "toggle_pause", "status"])
+def test_worker_survives_unexpected_errors(pair, call):
+    ap, sp = pair
+    sp.fail = OSError("boom")
+    if call == "play":
+        ap.play(["t"])
+    elif call == "toggle_pause":
+        ap.toggle_pause()
+    assert wait_for(lambda: call in sp.calls)
+    time.sleep(0.05)
+    sp.fail = None
+    ap.seek(1)
+    assert wait_for(lambda: "seek" in sp.calls)
+    assert ap._thread.is_alive() and not ap.starting
+
+
+def test_close_kills_a_stuck_player_and_skips_queued_play():
+    class Stuck(SlowPlayer):
+        def kill(self):
+            self.calls.append("kill")
+            self.gate.set()
+
+    sp = Stuck()
+    ap = AsyncPlayer(sp)
+    sp.gate.clear()
+    ap.play(["a"])
+    assert wait_for(lambda: "play" in sp.calls)
+    ap.play(["b"])  # still queued when we quit
+    ap.close(timeout=0.1)
+    assert "kill" in sp.calls and sp.calls.count("play") == 1
+    assert not ap._thread.is_alive()

@@ -1,6 +1,7 @@
 """The packaging contract: what ends up on the device, and that it stays in sync."""
 import os
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -80,3 +81,36 @@ def test_launcher_is_installed_executable():
         assert oct(launcher.stat().st_mode & 0o777) == "0o755"
         py = Path(stage) / "usr/share/APPLaunch/apps/deadputer/deadputer/ui/app.py"
         assert oct(py.stat().st_mode & 0o777) == "0o644"
+
+
+def run_launcher(tmp_path, **extra):
+    """Run the launcher with a stub python3; dash is the device's /bin/sh."""
+    stub = tmp_path / "python3"
+    stub.write_text('#!/bin/sh\necho "app started driver=$SDL_VIDEODRIVER"\n')
+    stub.chmod(0o755)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin",
+           "DEADPUTER_DRI_DIR": str(tmp_path / "dri"),
+           "DEADPUTER_LOG": str(tmp_path / "log"),
+           "XDG_RUNTIME_DIR": str(tmp_path), **extra}
+    return subprocess.run([shutil.which("dash") or "sh", str(PKG / "launcher.sh")],
+                          env=env, capture_output=True, text=True)
+
+
+def test_launcher_starts_when_log_is_unwritable(tmp_path):
+    r = run_launcher(tmp_path, DEADPUTER_LOG="/nonexistent/x.log",
+                     SDL_VIDEODRIVER="dummy")
+    assert r.returncode == 0, r.stderr
+
+
+def test_launcher_fails_loudly_with_no_display(tmp_path):
+    r = run_launcher(tmp_path)
+    assert r.returncode == 1
+    assert "no display" in (tmp_path / "log").read_text()
+
+
+@pytest.mark.parametrize("card", ["card0", "card1"])
+def test_launcher_uses_kmsdrm_for_any_card(tmp_path, card):
+    (tmp_path / "dri").mkdir()
+    (tmp_path / "dri" / card).touch()
+    assert run_launcher(tmp_path).returncode == 0
+    assert "app started driver=kmsdrm" in (tmp_path / "log").read_text()
