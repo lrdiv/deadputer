@@ -16,6 +16,7 @@ class SlowPlayer:
         self.running = True
         self.finished = self.crashed = False
         self.tracks = []
+        self.bass = False
         self.calls = []
         self.fail = None
         self.gate = threading.Event()  # clear it to make calls block
@@ -46,6 +47,7 @@ class SlowPlayer:
     def prev(self): self._do("prev")
     def jump(self, i): self._do("jump")
     def volume(self, d): self._do("volume")
+    def apply_bass(self): self._do("apply_bass")
 
 
 def wait_for(cond, timeout=3.0):
@@ -180,3 +182,12 @@ def test_close_kills_a_stuck_player_and_skips_queued_play():
     ap.close(timeout=0.1)
     assert "kill" in sp.calls and sp.calls.count("play") == 1
     assert not ap._thread.is_alive()
+
+
+def test_bass_is_recorded_at_once_and_applied_on_the_worker(pair):
+    ap, sp = pair
+    sp.gate.clear()
+    assert timed(ap.set_bass, True) < 0.05
+    assert ap.bass and sp.bass
+    sp.gate.set()
+    assert wait_for(lambda: "apply_bass" in sp.calls)

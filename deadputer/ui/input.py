@@ -16,8 +16,12 @@ KEYMAP = {
     pygame.K_BACKSPACE: "back", pygame.K_ESCAPE: "escape",
     pygame.K_SPACE: "pause",
     pygame.K_e: "next", pygame.K_w: "prev",
+    # Transport row, labelled on screen by widgets.draw_transport
+    pygame.K_4: "prev", pygame.K_5: "left", pygame.K_6: "pause",
+    pygame.K_7: "right", pygame.K_8: "next",
     pygame.K_d: "vol_up", pygame.K_EQUALS: "vol_up", pygame.K_PLUS: "vol_up",
     pygame.K_MINUS: "vol_down", pygame.K_s: "vol_down",
+    pygame.K_b: "bass",
     pygame.K_TAB: "nowplaying",
     pygame.K_r: "source",
     pygame.K_q: "quit",

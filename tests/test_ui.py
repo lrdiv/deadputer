@@ -39,6 +39,7 @@ class FakePlayer:
         self.error = None
         self.tracks = []
         self.calls = []
+        self.bass = False
         self._status = {"index": 0, "position": 83.0, "duration": 381.0,
                         "paused": False, "buffering": False, "volume": 100}
 
@@ -49,6 +50,9 @@ class FakePlayer:
 
     def status(self):
         return dict(self._status)
+
+    def set_bass(self, on):
+        self.bass = on
 
     def stop(self):
         self.running = False
@@ -112,6 +116,18 @@ def test_browse_to_playback(app):
     assert isinstance(app.screen, YearsScreen)
     press(app, pygame.K_BACKSPACE)  # root: no-op, no crash
     assert app.running
+
+
+def test_number_row_transport_keys(app):
+    open_show(app)
+    press(app, pygame.K_RETURN)
+    press(app, pygame.K_4, pygame.K_5, pygame.K_6, pygame.K_7, pygame.K_8)
+    assert app.player.calls[1:] == [("prev",), ("seek", -10), ("toggle_pause",),
+                                    ("seek", 10), ("next",)]
+    app.player.running = False  # 6 replays once playback has stopped
+    press(app, pygame.K_6)
+    assert app.player.calls[-1][0] == "play"
+    app.draw(pygame.Surface(T.SIZE))
 
 
 def test_months_list_counts_and_hides_empty_months(app):
@@ -219,3 +235,16 @@ def test_signals_leave_the_main_loop_and_shut_down(app, monkeypatch, name):
         for s, handler in old.items():
             signal.signal(s, handler)
     assert not app.running and ("close",) in app.player.calls
+
+
+def test_b_toggles_bass_and_it_is_remembered(app):
+    open_show(app)
+    press(app, pygame.K_RETURN)
+    assert not app.player.bass
+    press(app, pygame.K_b)
+    assert app.player.bass
+    again = App(client=FakeClient(), player=FakePlayer(), cache=app.cache)
+    assert again.player.bass
+    press(app, pygame.K_b)
+    assert not app.player.bass
+    assert not App(client=FakeClient(), player=FakePlayer(), cache=app.cache).player.bass

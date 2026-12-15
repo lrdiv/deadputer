@@ -96,18 +96,22 @@ The CardputerZero keyboard has no arrow keys, so its fn-layer arrows
 
 | Key | Action |
 | --- | --- |
-| `Space` or `Enter` | Pause / resume (`Enter` replays when playback has ended) |
-| `←` `→` or `,` `/` (or `Z` `C`) | Seek −10s / +10s |
-| `E` / `W` | Next / previous track (`W` restarts the track if it's more than 3s in) |
+| `6`, `Space` or `Enter` | Pause / resume (`Enter` replays when playback has ended) |
+| `5` / `7`, `←` `→` or `,` `/` (or `Z` `C`) | Seek −10s / +10s |
+| `8` / `4` or `E` / `W` | Next / previous track (`4` or `W` restarts the track if it's more than 3s in) |
 | `D` `=` `+` or `↑` `;` `F` | Volume up |
 | `S` `-` or `↓` `.` `X` | Volume down |
+| `B` | Bass boost on / off (off at first, then remembered) |
+
+The bottom of Now Playing labels `4` to `8` with icons for previous track,
+seek back, play/pause, seek forward and next track.
 
 Each show is tagged by recording type, **SBD** (soundboard), **MTX** (matrix
 mix) or **AUD** (audience), and the picker prefers them in that order.
 
 ### When playback ends
 
-After the last track, the Now Playing screen shows **finished**. `Enter`
+After the last track, the Now Playing screen shows **finished**. `Enter` or `6`
 replays the show from track 1, and `Backspace` goes back to the track list. If
 mpv dies partway through, the screen says so and `Enter` resumes at the
 track that was playing. If mpv stops answering, Now Playing shows **mpv not

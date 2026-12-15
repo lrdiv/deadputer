@@ -72,6 +72,49 @@ def draw_chrome(surf, fonts: T.Fonts, title: str, hint: str) -> None:
               (4, T.SIZE[1] - T.FOOTER_H + 2))
 
 
+# (number key, centre x, icon) for Now Playing's transport row. The x values
+# put each icon above its physical key. They come from the nav bar in M5Stack's
+# CardputerZero template, which has one button for each of the keys 4-8:
+# https://github.com/CardputerZero/template (src/view/widgets/navbar.cpp)
+TRANSPORT = (("4", 54, "prev"), ("5", 109, "back"), ("6", 162, "playpause"),
+             ("7", 213, "fwd"), ("8", 266, "next"))
+
+
+def draw_transport(surf, fonts: T.Fonts, running: bool, playing: bool) -> None:
+    """Key icons along the bottom edge. With mpv not running only play/pause
+    (which replays) is lit; it shows "pause" only while audio is playing."""
+    top = T.SIZE[1] - T.FOOTER_H
+    cy = top + T.FOOTER_H // 2
+    pygame.draw.rect(surf, T.BG, (0, top, T.SIZE[0], T.FOOTER_H))
+    for label, cx, icon in TRANSPORT:
+        enabled = running or icon == "playpause"
+        color = T.FG if enabled else T.DIM
+        pygame.draw.rect(surf, T.BAR_BG, (cx - 24, top, 48, T.FOOTER_H))
+        n = fonts.small.render(label, True, T.ACCENT if enabled else T.DIM)
+        surf.blit(n, (cx - 18, cy - n.get_height() // 2 + 1))
+
+        def arrow(x, d):  # triangle centred on x, pointing left (-1) or right (1)
+            pygame.draw.polygon(surf, color, [(x - 3 * d, cy - 4), (x - 3 * d, cy + 4),
+                                              (x + 3 * d, cy)])
+
+        x = cx + 3
+        if icon == "prev":
+            arrow(x, -1)
+            pygame.draw.rect(surf, color, (x - 4, cy - 4, 2, 9))
+        elif icon == "next":
+            arrow(x, 1)
+            pygame.draw.rect(surf, color, (x + 4, cy - 4, 2, 9))
+        elif icon in ("back", "fwd"):
+            d = -1 if icon == "back" else 1
+            arrow(x - 4, d)
+            arrow(x + 4, d)
+        elif playing:  # pause bars
+            pygame.draw.rect(surf, color, (x - 3, cy - 4, 2, 9))
+            pygame.draw.rect(surf, color, (x + 2, cy - 4, 2, 9))
+        else:
+            arrow(x, 1)
+
+
 def draw_spinner(surf, cx: int, cy: int, r: int = 8, color=T.ACCENT) -> None:
     """Ring of dots with a bright head that sweeps round (about 1 turn/s)."""
     n = 8

@@ -29,6 +29,11 @@ _STATUS_PROPS = [("playlist-pos", "0"), ("time-pos", "0"), ("duration", "0"),
 _STATUS_FMT = "|".join(f"${{={name}:{default}}}" for name, default in _STATUS_PROPS)
 
 
+# Low-shelf boost for headphones. The level is lowered first so that the boost
+# has headroom and doesn't clip.
+BASS_FILTER = "lavfi=[volume=-4dB,bass=g=8:f=110]"
+
+
 def _die_with_parent() -> List[str]:
     """Command prefix that makes the kernel kill mpv if this process dies
     without cleaning up (SIGKILL, crash). Linux only; setpriv is in util-linux.
@@ -48,6 +53,7 @@ class Player:
         self._buf = b""
         self._req = 0
         self.tracks: List[Track] = []
+        self.bass = False  # applies to this and every later show
 
     # -- lifecycle ---------------------------------------------------------
     def play(self, tracks: List[Track], start: int = 0) -> None:
@@ -63,7 +69,9 @@ class Player:
         self._proc = subprocess.Popen(
             [*_die_with_parent(), self.mpv, "--no-video", "--no-terminal", "--idle=no",
              "--really-quiet", f"--input-ipc-server={path}",
-             f"--playlist-start={start}", *[t.url for t in tracks]],
+             f"--playlist-start={start}",
+             *([f"--af={BASS_FILTER}"] if self.bass else []),
+             *[t.url for t in tracks]],
             stdout=subprocess.DEVNULL, stderr=self._log)
         self._connect(path)
 
@@ -184,6 +192,10 @@ class Player:
 
     def volume(self, delta: int) -> None:
         self._cmd("add", "volume", delta)
+
+    def apply_bass(self) -> None:
+        """Make the running mpv match `bass`."""
+        self._cmd("af", "set", BASS_FILTER if self.bass else "")
 
     # -- state -------------------------------------------------------------
     def status(self) -> dict:
