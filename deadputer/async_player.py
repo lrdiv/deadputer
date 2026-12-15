@@ -61,6 +61,10 @@ class AsyncPlayer:
         return (not self._starting and self._p.running
                 and time.monotonic() - self._last_ok > STALL_AFTER)
 
+    @property
+    def bass(self) -> bool:
+        return self._p.bass
+
     def status(self) -> dict:
         with self._lock:
             return dict(self._status)
@@ -105,6 +109,17 @@ class AsyncPlayer:
 
     def volume(self, delta: int) -> None:
         self._q.put(lambda: self._p.volume(delta))
+
+    def set_bass(self, on: bool) -> None:
+        # Recorded at once, so the next play() has it even if the queued job
+        # is dropped because mpv stopped responding.
+        self._p.bass = on
+
+        def job():
+            if self._p.running:
+                self._p.apply_bass()
+
+        self._q.put(job)
 
     def close(self, timeout: float = 6.0) -> None:
         """Stop mpv and the worker. Blocks (once, at shutdown)."""

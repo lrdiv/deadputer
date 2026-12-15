@@ -30,6 +30,8 @@ class App:
             except PlayerError as e:
                 self.player_error = str(e)
                 self.player = _NoPlayer(self.player_error)
+        saved = self.cache.get("settings", allow_stale=True)  # never expires
+        self.player.set_bass(isinstance(saved, dict) and saved.get("bass") is True)
         self.stack: List[Screen] = [YearsScreen()]
         self.status: dict = {}
         self.now_playing_info = None
@@ -46,6 +48,11 @@ class App:
     @property
     def screen(self) -> Screen:
         return self.stack[-1]
+
+    # -- settings ----------------------------------------------------------
+    def set_bass(self, on: bool) -> None:
+        self.player.set_bass(on)
+        self.cache.set("settings", {"bass": on})
 
     # -- per-frame ---------------------------------------------------------
     def poll_status(self) -> None:
@@ -129,6 +136,7 @@ class _NoPlayer:
     crashed = False
     stalled = False
     error = None
+    bass = False
     tracks: list = []
 
     def __init__(self, msg: str):
@@ -136,6 +144,9 @@ class _NoPlayer:
 
     def play(self, *a, **k):
         raise PlayerError(self.msg)
+
+    def set_bass(self, on):
+        pass
 
     def stop(self):
         pass

@@ -8,7 +8,8 @@ from ..cache import load_year
 from ..player import PlayerError
 from ..sources import Show, classify, group_shows
 from . import theme as T
-from .widgets import ListView, draw_chrome, draw_message, draw_spinner
+from .widgets import (ListView, draw_chrome, draw_message, draw_spinner,
+                      draw_transport)
 
 FIRST_YEAR, LAST_YEAR = 1965, 1995
 KIND_TAG = {"sbd": "SBD", "matrix": "MTX", "aud": "AUD", "unknown": ""}
@@ -192,10 +193,13 @@ class TracksScreen(ListScreen):
 
 class NowPlayingScreen(Screen):
     title = "Now Playing"
-    hint = "Space pause  </> seek  W/E track  +/- vol"
+    hint = "+/- vol  B bass {}  Bksp back"
 
     def handle(self, action, app):
         p = app.player
+        if action == "bass":
+            app.set_bass(not p.bass)
+            return
         if action != "back" and not p.running:
             if action in ("pause", "select"):
                 self._replay(app)
@@ -239,8 +243,14 @@ class NowPlayingScreen(Screen):
         import pygame
         f, w = app.fonts, T.SIZE[0]
         ended = app.player.finished
-        draw_chrome(surf, f, "Now Playing",
-                    "Enter replay  Bksp back" if not app.player.running else self.hint)
+        draw_chrome(surf, f, self.title, "")
+        # the footer holds the transport icons, so the hint sits in the body
+        hint = f.small.render(
+            self.hint.format("on" if app.player.bass else "off")
+            if app.player.running else "Enter replay  Bksp back", True, T.DIM)
+        surf.blit(hint, ((w - hint.get_width()) // 2, T.HEADER_H + 74))
+        draw_transport(surf, f, app.player.running,
+                       app.player.running and not app.status.get("paused"))
         st, tracks = dict(app.status), app.player.tracks
         if ended and tracks:  # the last poll can be up to half a second stale
             st["index"] = len(tracks) - 1

@@ -6,7 +6,7 @@ import threading
 import pytest
 
 from deadputer.archive import Track
-from deadputer.player import Player, PlayerError
+from deadputer.player import BASS_FILTER, Player, PlayerError
 
 
 def make_player(handler):
@@ -150,3 +150,18 @@ def test_mpv_is_tied_to_parent_where_setpriv_exists(monkeypatch):
     assert mod._die_with_parent() == ["/usr/bin/setpriv", "--pdeathsig", "KILL", "--"]
     monkeypatch.setattr("shutil.which", lambda name: None)
     assert mod._die_with_parent() == []
+
+
+def test_apply_bass_sets_and_clears_the_filter():
+    sent = []
+
+    def handler(cmd):
+        sent.append(cmd)
+        return {"error": "success"}
+
+    p = make_player(handler)
+    p.bass = True
+    p.apply_bass()
+    p.bass = False
+    p.apply_bass()
+    assert sent == [["af", "set", BASS_FILTER], ["af", "set", ""]]
